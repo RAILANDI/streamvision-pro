@@ -1,0 +1,18 @@
+{
+  "name": "StreamVision PRO",
+  "short_name": "StreamVision",
+  "description": "Player de TV ao vivo com playlists M3U.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#090909",
+  "theme_color": "#090909",
+  "icons": [
+    {
+      "src": "icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
