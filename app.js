@@ -16,7 +16,7 @@ async function play(item){
   $("#playingTitle").textContent=item.name||item.title||"Conteúdo";
   $("#playingSubtitle").textContent=item.group||item.type||"StreamVision PRO";
   setPlayerStatus("Conectando…");
-  const url=item.url.trim(),isHls=/\\.m3u8(?:$|[?#])/i.test(url);
+  const url=item.url.trim(),isHls=/\.m3u8(?:$|[?#])/i.test(url);
   try{
     if(isHls&&window.Hls&&Hls.isSupported()){
       hls=new Hls({enableWorker:true,lowLatencyMode:true,manifestLoadingTimeOut:20000,fragLoadingTimeOut:30000});
@@ -36,9 +36,9 @@ async function play(item){
   $("#nowSection").scrollIntoView({behavior:"smooth",block:"start"});
 }
 function parseM3U(txt){
-  const lines=txt.replace(/^\\uFEFF/,"").split(/\\r?\\n/);let out=[],meta=null;
+  const lines=txt.replace(/^\uFEFF/,"").split(/\r?\n/);let out=[],meta=null;
   const attr=(line,key)=>{
-    const re=new RegExp("(?:^|\\\\s)"+key+"=(?:\\\"([^\\\"]*)\\\"|'([^']*)'|([^\\\\s]+))","i");
+    const re=new RegExp("(?:^|\\s)"+key+"=(?:\"([^\"]*)\"|'([^']*)'|([^\\s]+))","i");
     const m=line.match(re);return m?(m[1]||m[2]||m[3]||""):"";
   };
   for(const raw of lines){
