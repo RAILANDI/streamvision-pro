@@ -21,10 +21,10 @@ async function loadVod(mode='movies'){
   vodItems=checked.filter(Boolean);renderVod();$('vodStatus').textContent=vodItems.length+' títulos reproduzíveis encontrados';
  }catch(e){$('vodStatus').textContent='Não foi possível acessar o catálogo agora';$('vodGrid').innerHTML='<div class="empty">O catálogo do Internet Archive não respondeu. Tente novamente mais tarde.</div>'}
 }
-function renderVod(){const q=norm($('vodSearch').value);const list=vodItems.filter(x=>norm(x.name).includes(q));$('vodGrid').innerHTML=list.map((x,i)=>'<article class="channel" data-vod="'+i+'"><img class="poster" loading="lazy" src="'+x.poster+'" onerror="this.style.display=\'none\'"><div class="channel-name">'+x.name+'</div><div class="channel-meta">'+x.group+'</div><div class="channel-meta">▶ Assistir</div></article>').join('')||'<div class="empty">Nenhum título com arquivo autorizado encontrado nesta busca.</div>'}
+function renderVod(){const q=norm($('vodSearch').value);const list=vodItems.filter(x=>norm(x.name).includes(q));$('vodGrid').innerHTML=list.map((x,i)=>'<article class="channel" data-vod="'+encodeURIComponent(x.key)+'"><img class="poster" loading="lazy" src="'+x.poster+'" onerror="this.style.display=\'none\'"><div class="channel-name">'+x.name+'</div><div class="channel-meta">'+x.group+'</div><div class="channel-meta">▶ Assistir</div></article>').join('')||'<div class="empty">Nenhum título com arquivo autorizado encontrado nesta busca.</div>'}
 $('vodMovies').onclick=()=>{ $('vodMovies').classList.add('red');$('vodSeries').classList.remove('red');loadVod('movies')};
 $('vodSeries').onclick=()=>{ $('vodSeries').classList.add('red');$('vodMovies').classList.remove('red');loadVod('series')};
 $('vodSearch').oninput=renderVod;
-$('vodGrid').addEventListener('click',e=>{const el=e.target.closest('[data-vod]');if(el){const q=vodItems[Number(el.dataset.vod)];if(q)play(q)}});
+$('vodGrid').addEventListener('click',e=>{const el=e.target.closest('[data-vod]');if(el){const q=vodItems.find(x=>x.key===decodeURIComponent(el.dataset.vod));if(q)play(q)}});
 if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});load(BR);loadVod('movies')})();
 </script></body></html>
