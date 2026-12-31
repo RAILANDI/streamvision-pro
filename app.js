@@ -4,9 +4,71 @@ const DEFAULT_PLAYLIST="https://iptv-org.github.io/iptv/countries/br.m3u";
 function esc(s=""){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 function go(view){currentView=view;["homeContent","liveView","moviesView","seriesView","settingsView"].forEach(id=>$("#"+id).classList.add("hidden"));$("#hero").classList.toggle("hidden",view!=="home");$("#nowSection").classList.toggle("hidden",view==="settings");const map={home:"homeContent",live:"liveView",movies:"moviesView",series:"seriesView",settings:"settingsView"};$("#"+map[view]).classList.remove("hidden");$$(".nav").forEach(b=>b.classList.toggle("active",b.dataset.view===view));window.scrollTo({top:0,behavior:"smooth"});}
 $$("[data-view]").forEach(b=>b.onclick=()=>go(b.dataset.view));$$("[data-go]").forEach(b=>b.onclick=()=>go(b.dataset.go));$("#settingsBtn").onclick=()=>go("settings");
-function play(item){if(!item?.url)return;if(hls){hls.destroy();hls=null;}video.pause();video.removeAttribute("src");video.load();$("#playerOverlay").classList.add("hidden");$("#playingTitle").textContent=item.name||item.title||"Conteúdo";$("#playingSubtitle").textContent=item.group||item.type||"StreamVision PRO";$("#playerStatus").textContent="Carregando…";const url=item.url;if(/\.m3u8($|\?)/i.test(url)&&window.Hls&&Hls.isSupported()){hls=new Hls({enableWorker:true,lowLatencyMode:true});hls.loadSource(url);hls.attachMedia(video);hls.on(Hls.Events.MANIFEST_PARSED,()=>video.play().catch(()=>{}));hls.on(Hls.Events.ERROR,(_,d)=>{if(d.fatal)$("#playerStatus").textContent="Falha na transmissão";});}else{video.src=url;video.play().catch(()=>{});}$("#playerStatus").textContent="Reprodução";$("#nowSection").scrollIntoView({behavior:"smooth",block:"start"});}
-function parseM3U(txt){const lines=txt.split(/\r?\n/);let out=[],meta=null;for(const line of lines){if(line.startsWith("#EXTINF")){const name=line.split(",").slice(1).join(",").trim()||"Canal";const attr=k=>(line.match(new RegExp(k+'="([^"]*)"'))||[])[1]||"";meta={name,group:attr("group-title")||"Outros",logo:attr("tvg-logo")};}else if(line.trim()&&!line.startsWith("#")&&meta){out.push({...meta,url:line.trim()});meta=null;}}return out;}
-async function loadChannels(){const saved=localStorage.getItem("sv_playlist_url");const src=saved||DEFAULT_PLAYLIST;$("#channelGrid").innerHTML='<p class="note">Carregando canais…</p>';try{const r=await fetch(src);if(!r.ok)throw Error("HTTP "+r.status);channels=parseM3U(await r.text());renderChannels();renderFeatured();}catch(e){$("#channelGrid").innerHTML='<p class="note">Não foi possível carregar a lista automaticamente (CORS ou fonte indisponível). Use “Minha playlist” para importar um arquivo M3U ou configure uma URL de origem.</p>';}}
+function setPlayerStatus(message){$("#playerStatus").textContent=message;}
+video.addEventListener("playing",()=>setPlayerStatus("Ao vivo"));
+video.addEventListener("waiting",()=>setPlayerStatus("Carregando transmissão…"));
+video.addEventListener("error",()=>{const e=video.error;setPlayerStatus(e?({2:"Falha de rede ou URL indisponível",3:"Formato de vídeo incompatível",4:"Fonte não suportada ou bloqueada"}[e.code]||"Erro ao reproduzir"):"Erro ao reproduzir");});
+async function play(item){
+  if(!item||!item.url)return;
+  if(hls){hls.destroy();hls=null;}
+  video.pause();video.removeAttribute("src");video.load();
+  $("#playerOverlay").classList.add("hidden");
+  $("#playingTitle").textContent=item.name||item.title||"Conteúdo";
+  $("#playingSubtitle").textContent=item.group||item.type||"StreamVision PRO";
+  setPlayerStatus("Conectando…");
+  const url=item.url.trim(),isHls=/\\.m3u8(?:$|[?#])/i.test(url);
+  try{
+    if(isHls&&window.Hls&&Hls.isSupported()){
+      hls=new Hls({enableWorker:true,lowLatencyMode:true,manifestLoadingTimeOut:20000,fragLoadingTimeOut:30000});
+      hls.on(Hls.Events.MANIFEST_PARSED,()=>video.play().catch(()=>setPlayerStatus("Toque em ▶ para iniciar")));
+      hls.on(Hls.Events.ERROR,(_,data)=>{
+        if(!data.fatal)return;
+        if(data.type===Hls.ErrorTypes.NETWORK_ERROR){setPlayerStatus("Falha de rede — tentando reconectar…");hls.startLoad();}
+        else if(data.type===Hls.ErrorTypes.MEDIA_ERROR){setPlayerStatus("Recuperando mídia…");hls.recoverMediaError();}
+        else setPlayerStatus("Transmissão indisponível, bloqueada ou incompatível");
+      });
+      hls.loadSource(url);hls.attachMedia(video);
+    }else{
+      video.src=url;
+      video.play().catch(()=>setPlayerStatus("Toque em ▶ para iniciar"));
+    }
+  }catch(error){setPlayerStatus("Não foi possível abrir esta fonte");console.error("StreamVision player:",error);}
+  $("#nowSection").scrollIntoView({behavior:"smooth",block:"start"});
+}
+function parseM3U(txt){
+  const lines=txt.replace(/^\\uFEFF/,"").split(/\\r?\\n/);let out=[],meta=null;
+  const attr=(line,key)=>{
+    const re=new RegExp("(?:^|\\\\s)"+key+"=(?:\\\"([^\\\"]*)\\\"|'([^']*)'|([^\\\\s]+))","i");
+    const m=line.match(re);return m?(m[1]||m[2]||m[3]||""):"";
+  };
+  for(const raw of lines){
+    const line=raw.trim();if(!line)continue;
+    if(/^#EXTINF:/i.test(line)){
+      const comma=line.indexOf(","),name=comma>=0?line.slice(comma+1).trim():"Canal";
+      meta={name:name||attr(line,"tvg-name")||"Canal",group:attr(line,"group-title")||"Outros",logo:attr(line,"tvg-logo")};
+    }else if(!line.startsWith("#")&&meta){out.push({...meta,url:line});meta=null;}
+  }
+  return out;
+}
+async function loadChannels(){
+  const saved=localStorage.getItem("sv_playlist_url"),src=saved||DEFAULT_PLAYLIST;
+  $("#channelGrid").innerHTML='<p class="note">Carregando canais públicos…</p>';
+  try{
+    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),18000);
+    const r=await fetch(src,{signal:controller.signal,cache:"no-store"});clearTimeout(timer);
+    if(!r.ok)throw Error("Servidor respondeu HTTP "+r.status);
+    const body=await r.text();
+    if(!body.trimStart().startsWith("#EXTM3U"))throw Error("A URL não retornou uma playlist M3U válida");
+    channels=parseM3U(body);if(!channels.length)throw Error("A playlist não contém entradas de canais");
+    renderChannels();renderFeatured();
+    $("#channelNote").textContent=saved?"Playlist pessoal carregada. A disponibilidade depende do provedor.":"Lista comunitária de transmissões públicas carregada. Ela não fornece pacotes de TV por assinatura.";
+  }catch(e){
+    const reason=e.name==="AbortError"?"Tempo de conexão esgotado":e.message||"Falha de rede";
+    $("#channelGrid").innerHTML='<p class="note">Não foi possível carregar a playlist: '+esc(reason)+'. Confira a URL, CORS e conexão, ou importe o arquivo M3U/M3U8 fornecido pelo seu provedor.</p>';
+    $("#featuredChannels").innerHTML='<p class="note">Nenhuma transmissão carregada. Configure uma fonte válida em Configurações.</p>';
+    setPlayerStatus("Aguardando uma fonte válida");
+  }
+}
 function channelCard(c){return `<article class="media-card" data-channel="${esc(c.name)}"><div class="poster">${c.logo?`<img loading="lazy" src="${esc(c.logo)}" onerror="this.remove()">`:"▣"}<span class="live-tag">AO VIVO</span></div><div class="card-info"><b>${esc(c.name)}</b><small>${esc(c.group||"TV")}</small></div></article>`;}
 function renderChannels(){const q=($("#channelSearch")?.value||"").toLowerCase(),g=$("#channelGroup")?.value||"";const list=channels.filter(c=>c.name.toLowerCase().includes(q)&&(!g||c.group===g));$("#channelGrid").innerHTML=list.slice(0,500).map(channelCard).join("")||'<p class="note">Nenhum canal encontrado.</p>';$$("[data-channel]").forEach(el=>el.onclick=()=>{const c=channels.find(x=>x.name===el.dataset.channel);play(c);});const groups=[...new Set(channels.map(c=>c.group).filter(Boolean))].sort();const select=$("#channelGroup"),old=select.value;select.innerHTML='<option value="">Todas as categorias</option>'+groups.map(x=>`<option value="${esc(x)}">${esc(x)}</option>`).join("");select.value=old;}
 $("#channelSearch").oninput=renderChannels;$("#channelGroup").onchange=renderChannels;$("#reloadChannels").onclick=loadChannels;
@@ -23,4 +85,4 @@ $("#savePlaylist").onclick=()=>{const u=$("#playlistUrl").value.trim();if(!u)ret
 $("#resetApp").onclick=()=>{localStorage.removeItem("sv_playlist_url");$("#playlistUrl").value="";loadChannels();};
 $("#searchToggle").onclick=()=>$("#searchBar").classList.toggle("hidden");$("#searchClose").onclick=()=>$("#searchBar").classList.add("hidden");$("#searchInput").oninput=e=>{const q=e.target.value.toLowerCase();if(currentView==="live")$("#channelSearch").value=q,renderChannels();else $("#movieSearch").value=q,renderVod();};
 $("#fullscreenBtn").onclick=()=>{const p=$(".player-wrap");if(p.requestFullscreen)p.requestFullscreen();};
-loadChannels();if("serviceWorker"in navigator)window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}));
+if($("#playlistUrl"))$("#playlistUrl").value=localStorage.getItem("sv_playlist_url")||"";loadChannels();if("serviceWorker"in navigator)window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}));
