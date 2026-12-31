@@ -1,0 +1,27 @@
+{
+  "movies": [
+    {
+      "title": "Exemplo de filme autorizado",
+      "year": "2024",
+      "description": "Troque pelo seu conteúdo licenciado.",
+      "url": "https://example.com/video.mp4",
+      "poster": ""
+    }
+  ],
+  "series": [
+    {
+      "title": "Exemplo de série",
+      "seasons": [
+        {
+          "season": 1,
+          "episodes": [
+            {
+              "title": "Episódio 1",
+              "url": "https://example.com/episode.mp4"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
